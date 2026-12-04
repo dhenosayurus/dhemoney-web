@@ -166,32 +166,43 @@ test("Receipt scanner helpers & API handler validation + mock Gemini response", 
   await receiptHandler({ method: "POST", body: { textInput: "kopi 25rb" } }, res503);
   assert.equal(res503.statusCode, 503);
 
-  // Mock Gemini response
+  // Mock Gemini response + model fallback verification
   process.env.GEMINI_API_KEY = "test-key";
   const origFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({
-    ok: true,
-    status: 200,
-    json: async () => ({
-      candidates: [{
-        content: {
-          parts: [{
-            text: JSON.stringify({
-              tipe: "Keluar",
-              merchant: "Kopi Kenangan",
-              tanggal: "2026-04-15",
-              total: 28000,
-              kategori: "Makanan",
-              dompet: "GoPay",
-              keterangan: "Kopi Kenangan — Latte",
-              confidence: "high",
-              items: [{ nama: "Latte", jumlah: 28000, kategori: "Makanan" }]
-            })
-          }]
-        }
-      }]
-    })
-  });
+  let fetchCalls = 0;
+  globalThis.fetch = async (url) => {
+    fetchCalls++;
+    if (fetchCalls === 1 && url.includes("gemini-3.5-flash-lite")) {
+      return {
+        ok: false,
+        status: 404,
+        json: async () => ({ error: { message: "Model no longer available" } })
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify({
+                tipe: "Keluar",
+                merchant: "Kopi Kenangan",
+                tanggal: "2026-04-15",
+                total: 28000,
+                kategori: "Makanan",
+                dompet: "GoPay",
+                keterangan: "Kopi Kenangan — Latte",
+                confidence: "high",
+                items: [{ nama: "Latte", jumlah: 28000, kategori: "Makanan" }]
+              })
+            }]
+          }
+        }]
+      })
+    };
+  };
 
   try {
     const res200 = mockRes();
@@ -200,6 +211,7 @@ test("Receipt scanner helpers & API handler validation + mock Gemini response", 
       res200
     );
     assert.equal(res200.statusCode, 200);
+    assert.equal(fetchCalls, 2);
     assert.equal(res200.body.success, true);
     assert.equal(res200.body.data.total, 28000);
     assert.equal(res200.body.data.dompet, "GoPay");

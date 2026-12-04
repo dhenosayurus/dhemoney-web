@@ -164,6 +164,58 @@ const RESPONSE_SCHEMA = {
   required: ["tipe", "merchant", "tanggal", "total", "kategori", "keterangan", "confidence", "items"]
 };
 
+const DEFAULT_GEMINI_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-3.0-flash",
+  "gemini-2.5-flash"
+];
+
+function isModelUnavailable(status, message) {
+  if (status === 404) return true;
+  return /no longer available|not found|not supported|deprecated/i.test(message || "");
+}
+
+async function callGeminiModel(apiKey, model, parts) {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const geminiRes = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: "application/json",
+        responseSchema: RESPONSE_SCHEMA
+      }
+    })
+  });
+  const payload = await geminiRes.json();
+  return { ok: geminiRes.ok, status: geminiRes.status, payload };
+}
+
+async function discoverFlashModel(apiKey, triedSet) {
+  try {
+    const listUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(listUrl, { method: "GET" });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const candidates = (json?.models || [])
+      .filter((m) =>
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes("generateContent") &&
+        /gemini.*flash/i.test(m.name || "")
+      )
+      .map((m) => m.name.replace(/^models\//, ""))
+      .filter((id) => !triedSet.has(id))
+      .sort()
+      .reverse();
+    return candidates[0] || null;
+  } catch {
+    return null;
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -216,30 +268,42 @@ export default async function handler(req, res) {
     });
   }
 
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const candidates = Array.from(
+    new Set([process.env.GEMINI_MODEL, ...DEFAULT_GEMINI_MODELS].filter(Boolean))
+  );
+  const tried = new Set();
 
   try {
-    const geminiRes = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts }],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: "application/json",
-          responseSchema: RESPONSE_SCHEMA
-        }
-      })
-    });
+    let lastError = "Gemini API error";
+    let result = null;
 
-    const payload = await geminiRes.json();
-    if (!geminiRes.ok) {
-      const msg = payload?.error?.message || `Gemini API error (${geminiRes.status})`;
-      return res.status(502).json({ success: false, error: msg });
+    for (const model of candidates) {
+      tried.add(model);
+      const attempt = await callGeminiModel(apiKey, model, parts);
+      if (attempt.ok) {
+        result = attempt.payload;
+        break;
+      }
+      lastError = attempt.payload?.error?.message || `Gemini API error (${attempt.status})`;
+      if (!isModelUnavailable(attempt.status, lastError)) {
+        return res.status(502).json({ success: false, error: lastError });
+      }
     }
 
-    const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!result) {
+      const discovered = await discoverFlashModel(apiKey, tried);
+      if (discovered) {
+        const attempt = await callGeminiModel(apiKey, discovered, parts);
+        if (attempt.ok) result = attempt.payload;
+        else lastError = attempt.payload?.error?.message || `Gemini API error (${attempt.status})`;
+      }
+    }
+
+    if (!result) {
+      return res.status(502).json({ success: false, error: lastError });
+    }
+
+    const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!rawText) {
       return res.status(502).json({ success: false, error: "AI tidak mengembalikan hasil pembacaan" });
     }
