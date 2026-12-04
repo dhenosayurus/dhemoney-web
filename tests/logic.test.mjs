@@ -145,6 +145,31 @@ test("Receipt scanner helpers & API handler validation + mock Gemini response", 
   assert.equal(norm.total, 30000);
   assert.equal(norm.dompet, "GoPay");
   assert.equal(norm.items.length, 2);
+  assert.equal(norm.isStatement, false);
+
+  const statementNorm = normalizeReceiptResult(
+    {
+      isStatement: true,
+      merchant: "SeaBank",
+      tanggal: "2026-12-04",
+      total: 0,
+      tipe: "Keluar",
+      kategori: "Keuangan/Transfer",
+      dompet: "SeaBank",
+      items: [
+        { nama: "QRIS Kopi Kenangan", jumlah: 25000, kategori: "Makanan", tipe: "Keluar", tanggal: "2026-12-04" },
+        { nama: "Transfer Masuk Budi", jumlah: 200000, kategori: "Pemasukan", tipe: "Masuk", tanggal: "2026-12-03" }
+      ],
+      confidence: "high"
+    },
+    { wallets: ["BCA", "SeaBank"], today: "2026-12-04" }
+  );
+  assert.equal(statementNorm.isStatement, true);
+  assert.equal(statementNorm.dompet, "SeaBank");
+  assert.equal(statementNorm.items[0].tipe, "Keluar");
+  assert.equal(statementNorm.items[0].tanggal, "2026-12-04");
+  assert.equal(statementNorm.items[1].tipe, "Masuk");
+  assert.equal(statementNorm.items[1].tanggal, "2026-12-03");
 
   function mockRes() {
     const res = { statusCode: 200, headers: {}, body: null };

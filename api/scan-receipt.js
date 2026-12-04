@@ -61,9 +61,11 @@ export function normalizeReceiptResult(raw, { wallets = [], today = "" } = {}) {
   const items = Array.isArray(raw?.items)
     ? raw.items
         .map((item) => ({
-          nama: (item?.nama || "").toString().trim().slice(0, 120),
+          nama: (item?.nama || "").toString().trim().slice(0, 160),
           jumlah: Math.max(0, Math.round(Number(item?.jumlah) || 0)),
-          kategori: sanitizeCategory(item?.kategori || kategori)
+          kategori: sanitizeCategory(item?.kategori || kategori),
+          tipe: item?.tipe === "Masuk" ? "Masuk" : item?.tipe === "Keluar" ? "Keluar" : tipe,
+          tanggal: /^\d{4}-\d{2}-\d{2}$/.test(item?.tanggal || "") ? item.tanggal : tanggal
         }))
         .filter((it) => it.nama && it.jumlah > 0)
     : [];
@@ -85,6 +87,7 @@ export function normalizeReceiptResult(raw, { wallets = [], today = "" } = {}) {
     : "medium";
 
   return {
+    isStatement: Boolean(raw?.isStatement),
     tipe,
     merchant,
     tanggal,
@@ -104,10 +107,10 @@ function buildPrompt({ wallets = [], today = "", textInput = "" }) {
     : "Daftar dompet pengguna tidak tersedia.";
 
   const baseRules = `Kamu adalah asisten pencatat keuangan pribadi Indonesia untuk aplikasi DheMoney.
-Tugas: Ekstrak data transaksi keuangan dari ${textInput ? "teks catatan/mutasi" : "foto struk belanja, nota, atau screenshot QRIS/e-wallet/m-banking"} ke JSON terstruktur.
+Tugas: Ekstrak data transaksi keuangan dari ${textInput ? "teks catatan/mutasi" : "foto struk belanja, nota, screenshot QRIS/e-wallet/m-banking, atau daftar mutasi rekening (seperti SeaBank, BCA, Mandiri, GoPay, DANA)"} ke JSON terstruktur.
 
 Aturan ketat:
-1. Mata uang Indonesia (IDR / Rupiah). Hilangkan pemisah ribuan titik/koma dan kembalikan angka integer positif (misal "Rp 45.500" -> 45500, "25k" -> 25000). Jangan masukkan nomor referensi/ID transaksi sebagai nominal!
+1. Mata uang Indonesia (IDR / Rupiah). Hilangkan pemisah ribuan titik/koma dan kembalikan angka integer positif (misal "Rp 45.500" -> 45500, "25k" -> 25000). Jangan masukkan nomor referensi/ID transaksi maupun sisa saldo sebagai nominal transaksi!
 2. Pilih SATU kategori paling tepat dari daftar resmi ini:
    ${VALID_CATEGORIES.join(", ")}.
    Panduan:
@@ -123,13 +126,14 @@ Aturan ketat:
    - Pendidikan: buku, kuliah, fotokopi, alat tulis, seminar.
    - Hiburan: bioskop, game, billiard, streaming.
    - Keuangan/Transfer: topup e-wallet, transfer keluar/masuk antar akun, reimburse, bayar pinjaman.
-   - Pemasukan: gaji, kiriman orang tua, cashback, refund masuk.
+   - Pemasukan: gaji, kiriman orang tua, bunga tabungan, cashback, refund masuk.
    - Lainnya: jika tidak cocok kategori di atas.
-3. ${walletText} Jika di gambar/teks tampak metode bayar (QRIS BCA, GoPay, OVO, DANA, ShopeePay, Mandiri, BRI, Tunai/Cash), cocokan ke nama dompet pengguna yang paling mirip; jika tidak pasti, kosongkan "".
-4. Tanggal format YYYY-MM-DD. Jika tidak ada atau tidak terbaca jelas, gunakan "${today}".
-5. Tipe: "Keluar" untuk belanja/pembayaran/transfer keluar; "Masuk" hanya jika jelas merupakan bukti uang masuk / gaji / transfer diterima.
-6. Keterangan harus ringkas, jelas, dan langsung enak dibaca di buku kas (contoh: "Indomaret — Susu UHT, Roti Tawar" atau "Kopi Kenangan — Caramel Macchiato").
-7. Ekstrak daftar items jika struk memiliki beberapa baris barang beserta harga per barisnya (setelah diskon jika ada). Jika hanya 1 transaksi (seperti QRIS/transfer), isi items dengan 1 item atau kosongkan [].`;
+3. ${walletText} Jika di gambar/teks tampak bank/e-wallet sumber (mis. SeaBank, BCA, Mandiri, BRI, GoPay, OVO, DANA, ShopeePay, QRIS, Tunai), cocokkan ke nama dompet pengguna yang paling mirip; jika tidak pasti, kosongkan "".
+4. Tanggal format YYYY-MM-DD (tahun patokan dari "${today}" jika tahun tidak tertulis di mutasi seperti "03 Des"). Jika tidak ada, gunakan "${today}".
+5. Tipe: "Keluar" untuk belanja/pembayaran/transfer keluar (biasanya bertanda "-" atau merah); "Masuk" untuk uang masuk/gaji/bunga/transfer diterima (biasanya bertanda "+" atau hijau).
+6. Bedakan 2 jenis dokumen:
+   - **Struk / Bukti Tunggal** (isStatement = false): isi merchant, total, tanggal, kategori, keterangan ringkas (contoh: "Indomaret — Susu UHT, Roti"), serta items[] jika ada rincian barang.
+   - **Daftar Mutasi Rekening / Riwayat Banyak Transaksi** (isStatement = true, mis. screenshot riwayat transaksi SeaBank/m-banking): isi merchant dengan nama bank/app (mis. "SeaBank"), dan ekstrak **SETIAP BARIS TRANSAKSI** ke dalam array items[] lengkap dengan nama (keterangan transaksi yang jelas), jumlah, kategori, tipe ("Masuk" / "Keluar"), dan tanggal (YYYY-MM-DD per baris)!`;
 
   return textInput
     ? `${baseRules}\n\nTeks masukan pengguna:\n"""${textInput}"""`
@@ -139,6 +143,7 @@ Aturan ketat:
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
   properties: {
+    isStatement: { type: "BOOLEAN" },
     tipe: { type: "STRING", enum: ["Keluar", "Masuk"] },
     merchant: { type: "STRING" },
     tanggal: { type: "STRING" },
@@ -155,13 +160,15 @@ const RESPONSE_SCHEMA = {
         properties: {
           nama: { type: "STRING" },
           jumlah: { type: "INTEGER" },
-          kategori: { type: "STRING", enum: VALID_CATEGORIES }
+          kategori: { type: "STRING", enum: VALID_CATEGORIES },
+          tipe: { type: "STRING", enum: ["Keluar", "Masuk"] },
+          tanggal: { type: "STRING" }
         },
-        required: ["nama", "jumlah", "kategori"]
+        required: ["nama", "jumlah", "kategori", "tipe", "tanggal"]
       }
     }
   },
-  required: ["tipe", "merchant", "tanggal", "total", "kategori", "keterangan", "confidence", "items"]
+  required: ["isStatement", "tipe", "merchant", "tanggal", "total", "kategori", "keterangan", "confidence", "items"]
 };
 
 const DEFAULT_GEMINI_MODELS = [

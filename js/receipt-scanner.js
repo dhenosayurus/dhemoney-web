@@ -1,4 +1,4 @@
-// Modul pemindai foto struk & screenshot QRIS/e-wallet berbasis Gemini Vision (/api/scan-receipt)
+// Modul pemindai foto struk, screenshot QRIS, & mutasi rekening (SeaBank/m-banking) berbasis Gemini Vision
 
 const ReceiptScanner = (() => {
   let lastScanResult = null;
@@ -9,16 +9,16 @@ const ReceiptScanner = (() => {
     container.innerHTML = `
       <div class="scanner-box" id="rsDropzone">
         <div class="scanner-icon">🧾</div>
-        <div class="scanner-title">Foto Struk atau Screenshot QRIS / Transfer</div>
-        <div class="scanner-sub">AI otomatis baca toko, nominal, tanggal, kategori, &amp; rincian item. Bisa juga <strong>Ctrl+V</strong> gambar langsung.</div>
+        <div class="scanner-title">Foto Struk atau Screenshot Mutasi (SeaBank / QRIS)</div>
+        <div class="scanner-sub">Bisa pilih <strong>banyak screenshot mutasi sekaligus</strong> atau <strong>Ctrl+V</strong>. AI otomatis pisahkan Masuk/Keluar, tanggal, kategori, &amp; nominal tiap baris.</div>
         <div class="scanner-actions">
           <label class="btn-chip-primary">
             📷 Ambil Foto
             <input type="file" id="rsCameraInput" accept="image/*" capture="environment" hidden>
           </label>
           <label class="btn-chip-secondary">
-            🖼️ Pilih Gambar
-            <input type="file" id="rsFileInput" accept="image/*" hidden>
+            🖼️ Pilih Gambar (Bisa Banyak)
+            <input type="file" id="rsFileInput" accept="image/*" multiple hidden>
           </label>
         </div>
       </div>
@@ -26,7 +26,7 @@ const ReceiptScanner = (() => {
       <details class="scanner-text-details">
         <summary>Atau tempel teks mutasi / struk digital</summary>
         <div class="scanner-text-wrap">
-          <textarea id="rsTextInput" rows="3" placeholder="Tempel teks notifikasi transfer, struk GoFood, atau catatan belanja…"></textarea>
+          <textarea id="rsTextInput" rows="3" placeholder="Tempel teks notifikasi transfer, riwayat mutasi SeaBank, atau struk GoFood…"></textarea>
           <button type="button" class="btn-secondary" id="rsParseTextBtn">✨ Baca Teks dengan AI</button>
         </div>
       </details>
@@ -34,8 +34,8 @@ const ReceiptScanner = (() => {
       <div id="rsLoading" class="scanner-loading" style="display:none;">
         <div class="spinner"></div>
         <div>
-          <div class="rs-loading-title">Membaca struk dengan AI…</div>
-          <div class="rs-loading-sub">Mengekstrak toko, nominal, item, &amp; kategori</div>
+          <div class="rs-loading-title" id="rsLoadingTitle">Membaca gambar dengan AI…</div>
+          <div class="rs-loading-sub" id="rsLoadingSub">Mengekstrak transaksi, tanggal, nominal, &amp; kategori</div>
         </div>
       </div>
 
@@ -54,7 +54,7 @@ const ReceiptScanner = (() => {
 
         <div id="rsSplitToggleWrap" class="rs-split-toggle" style="display:none;">
           <button type="button" class="active" data-rs-mode="single">1 Transaksi (Total)</button>
-          <button type="button" data-rs-mode="split" id="rsSplitModeBtn">Pisah per Item</button>
+          <button type="button" data-rs-mode="split" id="rsSplitModeBtn">Mode Batch / Mutasi</button>
         </div>
 
         <div id="rsSingleForm">
@@ -90,16 +90,11 @@ const ReceiptScanner = (() => {
         </div>
 
         <div id="rsSplitForm" style="display:none;">
-          <div class="batch-field-row" style="margin-bottom:10px;">
-            <div class="field">
-              <label for="rsSplitTanggal">Tanggal</label>
-              <input type="date" id="rsSplitTanggal">
-            </div>
-            <div class="field">
-              <label for="rsSplitDompet">Dompet</label>
-              <select id="rsSplitDompet"></select>
-            </div>
+          <div class="field">
+            <label for="rsSplitDompet">Dompet Tujuan / Sumber</label>
+            <select id="rsSplitDompet"></select>
           </div>
+          <div class="rs-batch-summary" id="rsBatchSummary"></div>
           <div id="rsSplitItems"></div>
         </div>
 
@@ -127,9 +122,13 @@ const ReceiptScanner = (() => {
       });
     }
 
-    async function handleFile(file) {
-      if (!file) return;
+    async function handleFiles(fileList) {
+      const files = Array.from(fileList || []).filter(Boolean);
+      if (!files.length) return;
+
       const loadingEl = container.querySelector("#rsLoading");
+      const loadingTitle = container.querySelector("#rsLoadingTitle");
+      const loadingSub = container.querySelector("#rsLoadingSub");
       const resultEl = container.querySelector("#rsResult");
       const dropEl = container.querySelector("#rsDropzone");
       const previewImg = container.querySelector("#rsPreviewImg");
@@ -139,24 +138,74 @@ const ReceiptScanner = (() => {
       loadingEl.style.display = "flex";
 
       try {
-        const compressed = await compressImageFile(file, 1280, 0.82);
-        previewImg.src = compressed.dataUrl;
-        previewImg.style.display = "block";
-
         const wallets = (getWallets() || []).map((w) => w.nama);
-        const data = await Api.scanReceipt({
-          imageBase64: compressed.base64,
-          mimeType: compressed.mimeType,
-          wallets,
-          today: todayStr()
-        });
-        showResult(data);
+        const results = [];
+
+        for (let i = 0; i < files.length; i++) {
+          loadingTitle.textContent = files.length > 1
+            ? `Membaca gambar ${i + 1} dari ${files.length}…`
+            : "Membaca gambar dengan AI…";
+          loadingSub.textContent = "Mengekstrak transaksi, tanggal, nominal, & kategori";
+
+          const compressed = await compressImageFile(files[i], 1280, 0.82);
+          if (i === 0) {
+            previewImg.src = compressed.dataUrl;
+            previewImg.style.display = "block";
+          }
+
+          const data = await Api.scanReceipt({
+            imageBase64: compressed.base64,
+            mimeType: compressed.mimeType,
+            wallets,
+            today: todayStr()
+          });
+          results.push(data);
+        }
+
+        if (results.length === 1) {
+          showResult(results[0]);
+        } else {
+          const merged = mergeScanResults(results);
+          showResult(merged);
+        }
       } catch (err) {
         dropEl.style.display = "block";
-        showToast(err.message || "Gagal memindai struk", true);
+        showToast(err.message || "Gagal memindai gambar", true);
       } finally {
         loadingEl.style.display = "none";
       }
+    }
+
+    function mergeScanResults(results) {
+      const first = results[0] || {};
+      const allItems = [];
+      results.forEach((res) => {
+        if (Array.isArray(res.items) && res.items.length) {
+          res.items.forEach((it) => allItems.push(it));
+        } else if (res.total > 0) {
+          allItems.push({
+            nama: res.keterangan || res.merchant || "Transaksi",
+            jumlah: res.total,
+            kategori: res.kategori || "Lainnya",
+            tipe: res.tipe || "Keluar",
+            tanggal: res.tanggal || todayStr()
+          });
+        }
+      });
+      const total = allItems.reduce((sum, it) => sum + (Number(it.jumlah) || 0), 0);
+      return {
+        isStatement: true,
+        tipe: first.tipe || "Keluar",
+        merchant: first.merchant || "Mutasi Gabungan",
+        tanggal: first.tanggal || todayStr(),
+        total,
+        kategori: first.kategori || "Lainnya",
+        dompet: results.find((r) => r.dompet)?.dompet || "",
+        keterangan: `${first.merchant || "Mutasi"} (${allItems.length} transaksi)`,
+        items: allItems,
+        confidence: results.some((r) => r.confidence === "low") ? "medium" : (first.confidence || "high"),
+        notes: `${results.length} gambar dipindai`
+      };
     }
 
     async function handleTextScan() {
@@ -170,6 +219,7 @@ const ReceiptScanner = (() => {
       const dropEl = container.querySelector("#rsDropzone");
       const previewImg = container.querySelector("#rsPreviewImg");
 
+      container.querySelector("#rsLoadingTitle").textContent = "Membaca teks dengan AI…";
       previewImg.style.display = "none";
       dropEl.style.display = "none";
       resultEl.style.display = "none";
@@ -203,8 +253,14 @@ const ReceiptScanner = (() => {
 
     function showResult(data) {
       lastScanResult = data;
-      splitMode = false;
-      scanModeItems = (data.items || []).map((it) => Object.assign({ checked: true }, it));
+      scanModeItems = (data.items || []).map((it) => ({
+        checked: true,
+        nama: it.nama || "",
+        jumlah: Number(it.jumlah) || 0,
+        kategori: it.kategori || data.kategori || "Lainnya",
+        tipe: it.tipe || data.tipe || "Keluar",
+        tanggal: it.tanggal || data.tanggal || todayStr()
+      }));
 
       container.querySelector("#rsMerchantLabel").textContent = data.merchant || "Hasil Pembacaan";
       const badge = container.querySelector("#rsConfidenceBadge");
@@ -216,21 +272,21 @@ const ReceiptScanner = (() => {
       setRsTipe(data.tipe || "Keluar");
       container.querySelector("#rsTotal").value = data.total || "";
       container.querySelector("#rsTanggal").value = data.tanggal || todayStr();
-      container.querySelector("#rsSplitTanggal").value = data.tanggal || todayStr();
       container.querySelector("#rsKeterangan").value = data.keterangan || "";
       katSelect.value = data.kategori || "Lainnya";
       populateWallets(data.dompet);
 
       const splitWrap = container.querySelector("#rsSplitToggleWrap");
-      if (scanModeItems.length > 1) {
+      if (scanModeItems.length > 1 || data.isStatement) {
         splitWrap.style.display = "flex";
-        container.querySelector("#rsSplitModeBtn").textContent = `Pisah per Item (${scanModeItems.length})`;
+        container.querySelector("#rsSplitModeBtn").textContent = `Batch / Mutasi (${scanModeItems.length})`;
       } else {
         splitWrap.style.display = "none";
       }
 
-      setSplitMode(false);
       renderSplitItems();
+      const autoSplit = Boolean(data.isStatement && scanModeItems.length > 0);
+      setSplitMode(autoSplit);
       container.querySelector("#rsResult").style.display = "block";
     }
 
@@ -241,9 +297,30 @@ const ReceiptScanner = (() => {
       });
       container.querySelector("#rsSingleForm").style.display = isSplit ? "none" : "block";
       container.querySelector("#rsSplitForm").style.display = isSplit ? "block" : "none";
-      container.querySelector("#rsSaveBtn").textContent = isSplit
-        ? "Simpan Item Terpilih"
-        : "Simpan Transaksi";
+      updateSplitSummary();
+    }
+
+    function updateSplitSummary() {
+      const btn = container.querySelector("#rsSaveBtn");
+      if (!splitMode) {
+        btn.textContent = "Simpan Transaksi";
+        return;
+      }
+      let count = 0, masuk = 0, keluar = 0;
+      container.querySelectorAll("#rsSplitItems .rs-item-row").forEach((row, idx) => {
+        const checked = row.querySelector(`[data-rs-check="${idx}"]`)?.checked;
+        if (!checked) return;
+        const amt = Number(row.querySelector(`[data-rs-jumlah="${idx}"]`)?.value) || 0;
+        const tipe = row.dataset.tipe || "Keluar";
+        if (amt > 0) {
+          count++;
+          if (tipe === "Masuk") masuk += amt;
+          else keluar += amt;
+        }
+      });
+      const sumEl = container.querySelector("#rsBatchSummary");
+      sumEl.innerHTML = `<span><strong>${count}</strong> transaksi dipilih</span><span class="tx-sum-right"><span class="pos">+${formatRupiah(masuk)}</span><span class="neg">-${formatRupiah(keluar)}</span></span>`;
+      btn.textContent = `Simpan ${count} Transaksi`;
     }
 
     function renderSplitItems() {
@@ -255,13 +332,20 @@ const ReceiptScanner = (() => {
       wrap.innerHTML = scanModeItems
         .map(
           (it, idx) => `
-          <div class="rs-item-row" data-idx="${idx}">
-            <label class="rs-item-check">
-              <input type="checkbox" ${it.checked ? "checked" : ""} data-rs-check="${idx}">
-              <span>Item #${idx + 1}</span>
-            </label>
+          <div class="rs-item-row" data-idx="${idx}" data-tipe="${it.tipe}">
+            <div class="rs-item-top">
+              <label class="rs-item-check">
+                <input type="checkbox" ${it.checked ? "checked" : ""} data-rs-check="${idx}">
+                <span>#${idx + 1}</span>
+              </label>
+              <div class="rs-mini-type">
+                <button type="button" class="${it.tipe === "Keluar" ? "active out" : ""}" data-rs-item-tipe="Keluar" data-idx="${idx}">↑ Keluar</button>
+                <button type="button" class="${it.tipe === "Masuk" ? "active in" : ""}" data-rs-item-tipe="Masuk" data-idx="${idx}">↓ Masuk</button>
+              </div>
+              <input type="date" class="rs-item-date" value="${escapeHtml(it.tanggal)}" data-rs-tgl="${idx}">
+            </div>
             <div class="batch-field-row">
-              <div class="field" style="flex:1.5;"><input type="text" value="${escapeHtml(it.nama)}" data-rs-nama="${idx}" placeholder="Nama item"></div>
+              <div class="field" style="flex:1.5;"><input type="text" value="${escapeHtml(it.nama)}" data-rs-nama="${idx}" placeholder="Catatan transaksi"></div>
               <div class="field"><input type="number" value="${it.jumlah}" data-rs-jumlah="${idx}" min="1" inputmode="numeric"></div>
             </div>
             <div class="field" style="margin-bottom:0;">
@@ -275,6 +359,8 @@ const ReceiptScanner = (() => {
         const sel = wrap.querySelector(`[data-rs-kat="${idx}"]`);
         if (sel) sel.value = it.kategori || "Lainnya";
       });
+
+      updateSplitSummary();
     }
 
     function resetScanner() {
@@ -285,8 +371,8 @@ const ReceiptScanner = (() => {
       container.querySelector("#rsFileInput").value = "";
     }
 
-    container.querySelector("#rsCameraInput").addEventListener("change", (e) => handleFile(e.target.files[0]));
-    container.querySelector("#rsFileInput").addEventListener("change", (e) => handleFile(e.target.files[0]));
+    container.querySelector("#rsCameraInput").addEventListener("change", (e) => handleFiles(e.target.files));
+    container.querySelector("#rsFileInput").addEventListener("change", (e) => handleFiles(e.target.files));
     container.querySelector("#rsParseTextBtn").addEventListener("click", handleTextScan);
     container.querySelector("#rsResetBtn").addEventListener("click", resetScanner);
 
@@ -298,6 +384,23 @@ const ReceiptScanner = (() => {
       btn.addEventListener("click", () => setSplitMode(btn.dataset.rsMode === "split"));
     });
 
+    const splitItemsEl = container.querySelector("#rsSplitItems");
+    splitItemsEl.addEventListener("click", (e) => {
+      const typeBtn = e.target.closest("[data-rs-item-tipe]");
+      if (typeBtn) {
+        const row = typeBtn.closest(".rs-item-row");
+        const tipe = typeBtn.dataset.rsItemTipe;
+        row.dataset.tipe = tipe;
+        row.querySelectorAll("[data-rs-item-tipe]").forEach((b) => {
+          b.classList.remove("active", "in", "out");
+        });
+        typeBtn.classList.add("active", tipe === "Masuk" ? "in" : "out");
+        updateSplitSummary();
+      }
+    });
+    splitItemsEl.addEventListener("input", updateSplitSummary);
+    splitItemsEl.addEventListener("change", updateSplitSummary);
+
     const dropzone = container.querySelector("#rsDropzone");
     dropzone.addEventListener("dragover", (e) => {
       e.preventDefault();
@@ -307,8 +410,7 @@ const ReceiptScanner = (() => {
     dropzone.addEventListener("drop", (e) => {
       e.preventDefault();
       dropzone.classList.remove("drag-over");
-      const file = e.dataTransfer?.files?.[0];
-      if (file) handleFile(file);
+      if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
     });
 
     container.querySelector("#rsSaveBtn").addEventListener("click", async () => {
@@ -332,11 +434,12 @@ const ReceiptScanner = (() => {
 
           await Api.createTransaction({ tipe, jumlah, tanggal, keterangan, kategori, dompet });
           setLastWallet(dompet);
-          showToast("Transaksi struk tersimpan");
+          showToast("Transaksi tersimpan");
         } else {
-          const tanggal = container.querySelector("#rsSplitTanggal").value || todayStr();
           const dompet = container.querySelector("#rsSplitDompet").value || "Belum Ditentukan";
-          const merchantPrefix = lastScanResult?.merchant ? `${lastScanResult.merchant} — ` : "";
+          const merchantPrefix = (!lastScanResult?.isStatement && lastScanResult?.merchant)
+            ? `${lastScanResult.merchant} — `
+            : "";
           const items = [];
 
           container.querySelectorAll("#rsSplitItems .rs-item-row").forEach((row, idx) => {
@@ -345,9 +448,11 @@ const ReceiptScanner = (() => {
             const nama = row.querySelector(`[data-rs-nama="${idx}"]`).value.trim();
             const jumlah = Number(row.querySelector(`[data-rs-jumlah="${idx}"]`).value);
             const kategori = row.querySelector(`[data-rs-kat="${idx}"]`).value || "Lainnya";
+            const tanggal = row.querySelector(`[data-rs-tgl="${idx}"]`).value || todayStr();
+            const tipe = row.dataset.tipe || "Keluar";
             if (nama && jumlah > 0) {
               items.push({
-                tipe: container.querySelector("#rsTypeToggle").dataset.tipe || "Keluar",
+                tipe,
                 jumlah,
                 tanggal,
                 dompet,
@@ -363,7 +468,7 @@ const ReceiptScanner = (() => {
           }
           await Api.createBatchTransactions(items);
           setLastWallet(dompet);
-          showToast(`${items.length} item struk tersimpan`);
+          showToast(`${items.length} transaksi tersimpan ke ${dompet}`);
         }
 
         resetScanner();
@@ -372,12 +477,12 @@ const ReceiptScanner = (() => {
         showToast(err.message || "Gagal menyimpan transaksi", true);
       } finally {
         btn.disabled = false;
-        btn.textContent = splitMode ? "Simpan Item Terpilih" : "Simpan Transaksi";
+        updateSplitSummary();
       }
     });
 
     return {
-      handlePastedFile: handleFile,
+      handlePastedFile: (file) => handleFiles([file]),
       refreshWallets: () => populateWallets(lastScanResult?.dompet || "")
     };
   }
