@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1B2A4A">
+<meta name="description" content="DheMoney — kelola dompet Anda">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<title>DheMoney — Dompet</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="page-header">
+    <div class="page-header-row">
+      <div class="page-header-left">
+        <h1>Dompet</h1>
+        <span class="sync-badge dark" data-sync-badge data-state="ready">Siap</span>
+      </div>
+      <div class="page-header-actions">
+        <button type="button" class="icon-btn-outline" data-theme-toggle aria-label="Ganti tema">🌙</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="content" style="padding-top:16px;">
+    <div class="stat-card asset-summary-card" id="assetCard">
+      <div class="label">Total Aset Semua Dompet</div>
+      <div class="asset-total" id="totalAssetVal">Rp0</div>
+      <div class="asset-breakdown" id="assetBreakdown"></div>
+      <button type="button" class="btn-secondary" id="openTransferBtn" style="margin-top:12px;">🔄 Transfer Antar Dompet</button>
+    </div>
+
+    <div class="section-title">
+      Daftar Dompet
+      <button type="button" class="link-btn" id="addWalletTopBtn">+ Tambah Dompet</button>
+    </div>
+    <div id="walletList">
+      <div class="loading-state">Memuat…</div>
+    </div>
+
+    <button type="button" class="btn-primary" id="addWalletBtn" style="margin-top:8px;">+ Tambah Dompet</button>
+  </div>
+</div>
+
+<button type="button" class="fab" id="fabAdd" aria-label="Catat transaksi" title="Catat Transaksi (N)">+</button>
+
+<nav class="bottom-nav">
+  <a class="nav-item" href="index.html"><span class="nav-icon">🏠</span>Dashboard</a>
+  <a class="nav-item" href="transaksi.html"><span class="nav-icon">📋</span>Transaksi</a>
+  <a class="nav-item active" href="dompet.html"><span class="nav-icon">👛</span>Dompet</a>
+  <a class="nav-item" href="laporan.html"><span class="nav-icon">📊</span>Laporan</a>
+</nav>
+
+<!-- Sheet: Tambah / Edit Dompet -->
+<div class="sheet-backdrop" id="walletSheet">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="walletSheetTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title" id="walletSheetTitle">Tambah Dompet</div>
+    <form id="walletForm">
+      <input type="hidden" id="wOldNama">
+      <div class="field">
+        <label for="wNama">Nama Dompet</label>
+        <input type="text" id="wNama" placeholder="misal: BCA, GoPay, Tunai…" required maxlength="40" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="wTipe">Tipe</label>
+        <select id="wTipe">
+          <option value="Bank">Bank</option>
+          <option value="E-Wallet">E-Wallet</option>
+          <option value="Tunai">Tunai</option>
+          <option value="Lainnya">Lainnya</option>
+        </select>
+      </div>
+      <button type="submit" class="btn-primary" id="walletSaveBtn">Simpan</button>
+      <button type="button" class="btn-secondary" id="walletCancelBtn">Batal</button>
+    </form>
+  </div>
+</div>
+
+<!-- Sheet: Rekonsiliasi / Sesuaikan Saldo -->
+<div class="sheet-backdrop" id="reconcileSheet">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="recWalletTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title" id="recWalletTitle">Sesuaikan Saldo</div>
+    <p class="sheet-sub" id="recWalletSub"></p>
+    <form id="reconcileForm">
+      <input type="hidden" id="recWalletNama">
+      <input type="hidden" id="recWalletCur">
+      <div class="field">
+        <label for="recActualVal">Saldo Asli Saat Ini (Rp)</label>
+        <input type="number" id="recActualVal" inputmode="numeric" required placeholder="Masukkan saldo aktual…">
+      </div>
+      <div class="reconcile-preview" id="recDiffPreview"></div>
+      <button type="submit" class="btn-primary" id="recSubmitBtn">Simpan Penyesuaian</button>
+      <button type="button" class="btn-secondary" id="recCancelBtn">Batal</button>
+    </form>
+  </div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/categories.js"></script>
+<script src="js/store.js"></script>
+<script src="js/api.js"></script>
+<script src="js/receipt-scanner.js"></script>
+<script src="js/quick-entry.js"></script>
+<script src="js/dompet.js"></script>
+</body>
+</html>

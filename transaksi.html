@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1B2A4A">
+<meta name="description" content="DheMoney — daftar transaksi pribadi Anda">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<title>DheMoney — Transaksi</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="page-header">
+    <div class="page-header-row">
+      <div class="page-header-left">
+        <h1>Transaksi</h1>
+        <span class="sync-badge dark" data-sync-badge data-state="ready">Siap</span>
+      </div>
+      <div class="page-header-actions">
+        <button type="button" class="icon-btn-outline" id="txScanTopBtn" aria-label="Scan foto struk" title="Scan Struk">📸</button>
+        <button type="button" class="icon-btn-outline" data-theme-toggle aria-label="Ganti tema">🌙</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="content" style="padding-top:16px;">
+    <div class="search-bar">
+      <span aria-hidden="true">🔍</span>
+      <input type="text" id="searchInput" placeholder="Cari catatan, kategori, atau dompet…" aria-label="Cari transaksi">
+      <button type="button" id="clearSearchBtn" class="clear-search-btn" style="display:none;" aria-label="Hapus pencarian">✕</button>
+    </div>
+
+    <div class="chip-row" id="typeChips">
+      <button type="button" class="chip active" data-type="">Semua</button>
+      <button type="button" class="chip" data-type="Masuk">↓ Masuk</button>
+      <button type="button" class="chip" data-type="Keluar">↑ Keluar</button>
+    </div>
+    <div class="chip-row" id="periodFilterChips" style="margin-top:6px;">
+      <button type="button" class="chip active" data-p="all">Semua Waktu</button>
+      <button type="button" class="chip" data-p="today">Hari Ini</button>
+      <button type="button" class="chip" data-p="week">Minggu Ini</button>
+      <button type="button" class="chip" data-p="month">Bulan Ini</button>
+      <button type="button" class="chip" id="sortToggleBtn" data-sort="date">Urut: Terbaru</button>
+    </div>
+    <div class="chip-row" id="categoryChips" style="margin-top:6px;"></div>
+    <div class="chip-row" id="walletChips" style="margin-top:6px;"></div>
+
+    <div class="tx-summary-bar" id="txSummaryBar" style="display:none;">
+      <div><span id="txSumCount">0</span> transaksi</div>
+      <div class="tx-sum-right">
+        <span class="pos" id="txSumIn">+Rp0</span>
+        <span class="neg" id="txSumOut">-Rp0</span>
+      </div>
+    </div>
+
+    <div class="section-title" style="margin-top:14px;">
+      Daftar Transaksi
+      <button type="button" class="link-btn" id="openBatchLink">+ Input Banyak / Paste</button>
+    </div>
+    <div class="ledger-list" id="txList">
+      <div class="loading-state">Memuat…</div>
+    </div>
+  </div>
+</div>
+
+<button type="button" class="fab-mini" id="fabScan" aria-label="Scan foto struk" title="Scan Foto Struk (S)">📸</button>
+<button type="button" class="fab" id="fabAdd" aria-label="Tambah transaksi" title="Catat Transaksi (N)">+</button>
+
+<nav class="bottom-nav">
+  <a class="nav-item" href="index.html"><span class="nav-icon">🏠</span>Dashboard</a>
+  <a class="nav-item active" href="transaksi.html"><span class="nav-icon">📋</span>Transaksi</a>
+  <a class="nav-item" href="dompet.html"><span class="nav-icon">👛</span>Dompet</a>
+  <a class="nav-item" href="laporan.html"><span class="nav-icon">📊</span>Laporan</a>
+</nav>
+
+<!-- Sheet: Input Banyak Transaksi (Batch + Smart Multi-Line Paste) -->
+<div class="sheet-backdrop" id="batchSheet">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="batchTitle">
+    <div class="sheet-handle"></div>
+    <div class="qe-header">
+      <div class="sheet-title" id="batchTitle" style="margin-bottom:0;">Input Banyak Transaksi</div>
+      <button type="button" class="qe-close-btn" id="batchCloseBtn" aria-label="Tutup">✕</button>
+    </div>
+
+    <details class="scanner-text-details" style="margin:12px 0 14px;">
+      <summary>✨ Tempel banyak catatan sekaligus (contoh: kopi 25rb bca)</summary>
+      <div class="scanner-text-wrap">
+        <textarea id="batchPasteInput" rows="3" placeholder="makan siang 25rb gopay&#10;parkir 3rb tunai&#10;bensin 40rb bca"></textarea>
+        <button type="button" class="btn-secondary" id="batchParseBtn">Buat Baris Otomatis</button>
+      </div>
+    </details>
+
+    <div id="batchRows"></div>
+
+    <button type="button" class="btn-secondary" id="addBatchRowBtn">+ Tambah Baris</button>
+
+    <div class="batch-summary-bar">
+      <span id="batchCountLabel">0 transaksi siap disimpan</span>
+    </div>
+
+    <button type="button" class="btn-primary" id="saveBatchBtn">Simpan Semua</button>
+    <button type="button" class="btn-secondary" id="batchCancelBtn">Batal</button>
+  </div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/categories.js"></script>
+<script src="js/store.js"></script>
+<script src="js/api.js"></script>
+<script src="js/receipt-scanner.js"></script>
+<script src="js/quick-entry.js"></script>
+<script src="js/transaksi.js"></script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1B2A4A">
+<meta name="description" content="DheMoney — hubungkan ke Web App API Anda">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<title>Setup — DheMoney</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="setup-wrap">
+  <div class="setup-card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+      <h1 style="margin-bottom:0;">DheMoney</h1>
+      <button type="button" class="icon-btn-outline" data-theme-toggle aria-label="Ganti tema">🌙</button>
+    </div>
+    <p>Hubungkan ke Google Apps Script Web App Anda. Data kredensial hanya tersimpan di browser ini.</p>
+
+    <div id="proxyBanner" class="proxy-banner" style="display:none;">
+      ✅ <strong>Vercel Proxy Aktif</strong> — aplikasi sudah terhubung lewat Environment Variables Vercel.
+      <a href="index.html" class="btn-primary" style="display:block; text-align:center; margin-top:10px; text-decoration:none;">Masuk ke Dashboard</a>
+    </div>
+
+    <form id="setupForm">
+      <div class="field">
+        <label for="url">Web App URL</label>
+        <input type="url" id="url" placeholder="https://script.google.com/macros/s/…/exec" required>
+      </div>
+      <div class="field">
+        <label for="key">Secret Key</label>
+        <input type="password" id="key" placeholder="API_SECRET Anda" required>
+      </div>
+      <button type="submit" class="btn-primary" id="setupSubmitBtn">Simpan &amp; Lanjutkan</button>
+      <a href="index.html" id="backDashBtn" class="btn-secondary" style="display:none; text-align:center; text-decoration:none;">Kembali ke Dashboard</a>
+    </form>
+    <div id="err" style="color:var(--red); font-size:13px; margin-top:12px; display:none;"></div>
+  </div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+  document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => toggleTheme());
+  });
+  applyTheme(getTheme());
+
+  const existing = getConfig();
+  if (existing) {
+    document.getElementById("url").value = existing.url;
+    document.getElementById("backDashBtn").style.display = "block";
+  }
+
+  detectServerProxy().then((ok) => {
+    if (ok) {
+      document.getElementById("proxyBanner").style.display = "block";
+    }
+  });
+
+  document.getElementById("setupForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = document.getElementById("url").value.trim();
+    const key = document.getElementById("key").value.trim();
+    const errEl = document.getElementById("err");
+    const btn = document.getElementById("setupSubmitBtn");
+    errEl.style.display = "none";
+    btn.disabled = true;
+    btn.textContent = "Menguji koneksi…";
+
+    setProxyEnabled(false);
+    setConfig(url, key);
+
+    try {
+      await Api.getSummary();
+      location.href = "index.html";
+    } catch (err) {
+      clearConfig();
+      errEl.textContent = "Gagal terhubung: " + err.message + ". Cek kembali URL dan Secret Key.";
+      errEl.style.display = "block";
+      btn.disabled = false;
+      btn.textContent = "Simpan & Lanjutkan";
+    }
+  });
+</script>
+</body>
+</html>

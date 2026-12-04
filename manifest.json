@@ -1,0 +1,24 @@
+{
+  "name": "DheMoney",
+  "short_name": "DheMoney",
+  "description": "Dashboard keuangan pribadi — cepat, dengan scan foto struk AI & Google Spreadsheet",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#F5F5F1",
+  "theme_color": "#1B2A4A",
+  "icons": [
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Catat Transaksi",
+      "short_name": "Catat",
+      "url": "index.html?add=1"
+    },
+    {
+      "name": "Scan Struk",
+      "short_name": "Scan",
+      "url": "index.html?scan=1"
+    }
+  ]
+}

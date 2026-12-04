@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1B2A4A">
+<meta name="description" content="DheMoney — dashboard keuangan pribadi Anda">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<title>DheMoney — Dashboard</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="app-shell">
+
+  <div class="cover">
+    <div class="cover-top">
+      <div class="brand">
+        <span class="stamp-dot"></span> DheMoney
+        <span class="sync-badge" data-sync-badge data-state="ready">Siap</span>
+      </div>
+      <div class="cover-actions">
+        <button type="button" class="icon-btn" id="refreshBtn" aria-label="Segarkan data" title="Segarkan (Sinkronkan)">↻</button>
+        <button type="button" class="icon-btn" data-theme-toggle aria-label="Ganti tema">🌙</button>
+        <button type="button" class="icon-btn" onclick="location.href='setup.html'" aria-label="Pengaturan" title="Pengaturan">⚙</button>
+      </div>
+    </div>
+    <div class="balance-label">Saldo Saat Ini</div>
+    <div class="balance-amount" id="saldoAmount">Rp0</div>
+    <div class="balance-sub">
+      <div class="balance-sub-item"><span class="dot in"></span> Masuk <strong id="miniMasuk">Rp0</strong></div>
+      <div class="balance-sub-item"><span class="dot out"></span> Keluar <strong id="miniKeluar">Rp0</strong></div>
+    </div>
+    <div class="pulse-strip">
+      <div class="pulse-item">
+        <span>Safe-to-Spend / Hari</span>
+        <strong id="safeToSpendVal">Rp0</strong>
+      </div>
+      <div class="pulse-item">
+        <span>Rata-rata / Hari</span>
+        <strong id="avgDailyVal">Rp0</strong>
+      </div>
+      <div class="pulse-item">
+        <span>Sisa Hari</span>
+        <strong id="daysLeftVal">-</strong>
+      </div>
+    </div>
+  </div>
+  <div class="perforation"></div>
+
+  <div class="content">
+
+    <div class="quick-strip">
+      <button type="button" class="quick-action-btn primary" id="qaCatat">
+        <span class="qa-icon">✏️</span>
+        <span>Catat</span>
+      </button>
+      <button type="button" class="quick-action-btn" id="qaScan">
+        <span class="qa-icon">📸</span>
+        <span>Scan Struk</span>
+      </button>
+      <button type="button" class="quick-action-btn" id="qaTransfer">
+        <span class="qa-icon">🔄</span>
+        <span>Transfer</span>
+      </button>
+    </div>
+
+    <div id="recurringSection" style="display:none;">
+      <div class="section-title">
+        Tagihan &amp; Rutin Bulan Ini
+        <button type="button" class="link-btn" id="manageRecurringBtn">Kelola</button>
+      </div>
+      <div id="recurringList"></div>
+    </div>
+    <div id="recurringEmptyTrigger" class="recurring-hint-bar">
+      <span>📅 Punya tagihan rutin (kos, wifi, gaji)?</span>
+      <button type="button" class="link-btn" id="openRecurringLink">+ Atur Pengingat</button>
+    </div>
+
+    <div class="section-title">
+      Dompet
+      <a class="link" href="dompet.html">Kelola →</a>
+    </div>
+    <div class="wallet-scroll" id="walletScroll">
+      <div class="skeleton" style="min-width:128px; height:58px;"></div>
+    </div>
+
+    <div class="section-title">Bulan Ini</div>
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="label">Pemasukan</div>
+        <div class="value pos" id="bulanMasuk">Rp0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Pengeluaran</div>
+        <div class="value neg" id="bulanKeluar">Rp0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Sisa Bulan Ini</div>
+        <div class="value" id="sisaBulan">Rp0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Jumlah Transaksi</div>
+        <div class="value" id="jumlahTx">0</div>
+      </div>
+    </div>
+
+    <div id="budgetWatchSection" style="display:none;">
+      <div class="section-title">
+        Pantauan Budget
+        <a class="link" href="laporan.html#budgetList">Atur →</a>
+      </div>
+      <div id="budgetWatchList"></div>
+    </div>
+
+    <div class="section-title">Pengeluaran Bulan Ini</div>
+    <div class="stat-card" style="padding:16px;">
+      <canvas id="categoryChart" height="180"></canvas>
+      <div id="chartEmpty" class="empty-state" style="display:none; padding:20px;">
+        <div class="desc">Belum ada data pengeluaran bulan ini</div>
+      </div>
+    </div>
+
+    <div class="section-title">
+      Transaksi Terbaru
+      <a class="link" href="transaksi.html">Lihat semua →</a>
+    </div>
+    <div class="ledger-list" id="recentList">
+      <div class="loading-state">Memuat…</div>
+    </div>
+
+  </div>
+</div>
+
+<button type="button" class="fab-mini" id="fabScan" aria-label="Scan foto struk" title="Scan Foto Struk (S)">📸</button>
+<button type="button" class="fab" id="fabAdd" aria-label="Tambah transaksi" title="Catat Transaksi (N)">+</button>
+
+<nav class="bottom-nav">
+  <a class="nav-item active" href="index.html"><span class="nav-icon">🏠</span>Dashboard</a>
+  <a class="nav-item" href="transaksi.html"><span class="nav-icon">📋</span>Transaksi</a>
+  <a class="nav-item" href="dompet.html"><span class="nav-icon">👛</span>Dompet</a>
+  <a class="nav-item" href="laporan.html"><span class="nav-icon">📊</span>Laporan</a>
+</nav>
+
+<!-- Sheet: Kelola Pengingat / Tagihan Berulang -->
+<div class="sheet-backdrop" id="recurringSheet">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="recTitle">
+    <div class="sheet-handle"></div>
+    <div class="qe-header">
+      <div class="sheet-title" id="recTitle" style="margin-bottom:0;">Tagihan &amp; Pemasukan Rutin</div>
+      <button type="button" class="qe-close-btn" id="recCloseBtn" aria-label="Tutup">✕</button>
+    </div>
+    <div id="recManageList" style="margin:14px 0;"></div>
+    <form id="recForm" class="rec-form">
+      <div class="batch-field-row" style="margin-bottom:10px;">
+        <div class="field" style="flex:1.4;"><input type="text" id="recNama" placeholder="Nama (mis. Bayar Kos)" required maxlength="60"></div>
+        <div class="field"><input type="number" id="recJumlah" placeholder="Nominal" required min="1" inputmode="numeric"></div>
+      </div>
+      <div class="batch-field-row" style="margin-bottom:10px;">
+        <div class="field">
+          <select id="recTipe">
+            <option value="Keluar">↑ Keluar</option>
+            <option value="Masuk">↓ Masuk</option>
+          </select>
+        </div>
+        <div class="field"><select id="recKategori"></select></div>
+        <div class="field"><input type="number" id="recHari" placeholder="Tgl (1-31)" min="1" max="31" value="1" required></div>
+      </div>
+      <div class="field">
+        <select id="recDompet"></select>
+      </div>
+      <button type="submit" class="btn-primary">+ Tambah Pengingat Rutin</button>
+    </form>
+  </div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/categories.js"></script>
+<script src="js/store.js"></script>
+<script src="js/api.js"></script>
+<script src="js/receipt-scanner.js"></script>
+<script src="js/quick-entry.js"></script>
+<script src="js/dashboard.js"></script>
+</body>
+</html>
